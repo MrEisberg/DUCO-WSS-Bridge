@@ -43,11 +43,14 @@ Constants at the top of [duco_wss_bridge.py](duco_wss_bridge.py):
 python3 -u duco_wss_bridge.py
 ```
 
-Or as a systemd service:
+Or as a systemd service (see [duco-wss-bridge.service.example](duco-wss-bridge.service.example)):
 
 ```bash
+sudo cp duco-wss-bridge.service.example /etc/systemd/system/duco-wss-bridge.service
+# Edit User, WorkingDirectory, and ExecStart as needed
+sudo systemctl daemon-reload
+sudo systemctl enable --now duco-wss-bridge.service
 sudo systemctl status duco-wss-bridge.service
-sudo systemctl restart duco-wss-bridge.service
 ```
 
 Quick health checks:

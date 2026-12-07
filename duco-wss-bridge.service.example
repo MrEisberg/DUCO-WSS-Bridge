@@ -1,0 +1,19 @@
+# Example systemd unit — copy to /etc/systemd/system/duco-wss-bridge.service
+# and adjust User, WorkingDirectory, and ExecStart to match your setup.
+
+[Unit]
+Description=Duino-Coin WebSocket mining bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=debian
+WorkingDirectory=/home/debian/duco-wss-bridge
+# -u = unbuffered stdout: without it, print() lines sit in a block buffer
+# under systemd and never reach the journal until the buffer fills
+ExecStart=/usr/bin/python3 -u /home/debian/duco-wss-bridge/duco_wss_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
