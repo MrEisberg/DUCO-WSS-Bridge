@@ -53,6 +53,8 @@ KNOWN_POOLS = {
 # Optional pinned pool override: (name, host, port) or None.
 # When set, get_pool() returns this directly instead of querying /getPool.
 POOL_OVERRIDE = ("jpx-node-1", "194.164.171.244", 32811)
+OVERRIDE_RETRY_COOLDOWN = 60  # seconds before retrying a failed POOL_OVERRIDE
+_override_down_until = 0.0
 
 BANS_JSON_URL = "http://server.duinocoin.com/poolsyncdata/bans.json"
 _bans_cache = {"users": set(), "fetched": 0.0}
@@ -230,22 +232,24 @@ def _fetch_pool_blocking():
     return name, ip, port
 
 
-async def get_pool():
+async def get_pool(allow_override=True):
     """(name, host, port), cached for POOL_CACHE_TTL. Stale beats failure."""
-    if POOL_OVERRIDE is not None:
+    if allow_override and POOL_OVERRIDE is not None and time.time() >= _override_down_until:
         _pool_cache["pool"] = POOL_OVERRIDE
         return POOL_OVERRIDE
-    if _pool_cache["pool"] and time.time() - _pool_cache["fetched"] < POOL_CACHE_TTL:
-        return _pool_cache["pool"]
+    cached = _pool_cache["pool"]
+    if (cached and cached != POOL_OVERRIDE
+            and time.time() - _pool_cache["fetched"] < POOL_CACHE_TTL):
+        return cached
     try:
         pool = await asyncio.to_thread(_fetch_pool_blocking)
         _pool_cache["pool"] = pool
         _pool_cache["fetched"] = time.time()
         return pool
     except Exception as exc:
-        if _pool_cache["pool"]:
+        if cached and cached != POOL_OVERRIDE:
             print(f"{now()} | getPool failed ({exc}) - using cached pool")
-            return _pool_cache["pool"]
+            return cached
         raise
 
 
@@ -269,7 +273,7 @@ def _is_user_banned(username: str) -> bool:
 
 async def pipe_ws_to_pool(ws, writer, ip=None):
     """Browser -> pool: text frames become newline-terminated TCP lines."""
-    global messages_relayed
+    global messages_relayed, shares_rejected
     try:
         async for message in ws:
             if not isinstance(message, str):
@@ -411,10 +415,11 @@ def _client_ip(ws, peer_ip):
 async def connect_pool():
     """Open a TCP connection to the best pool, self-healing on failure.
 
-    Order: current (cached) getPool answer -> fresh getPool answer (cache
-    invalidated — getPool rotates pools) -> KNOWN_POOLS fallbacks.
+    Order: current (POOL_OVERRIDE unless in cooldown, or cached getPool) ->
+    fresh getPool answer (bypassing POOL_OVERRIDE) -> KNOWN_POOLS fallbacks.
     Returns (name, reader, writer) or raises with all errors collected.
     """
+    global _override_down_until
     errors = []
 
     async def attempt(name, host, port):
@@ -422,17 +427,23 @@ async def connect_pool():
             asyncio.open_connection(host, port, limit=2048),
             timeout=POOL_CONNECT_TIMEOUT)))
 
-    # 1st: current answer (fresh or cached)
+    # 1st: current answer (POOL_OVERRIDE unless in cooldown, or cached/fresh getPool)
+    tried_override = False
     try:
         name, host, port = await get_pool()
+        tried_override = (POOL_OVERRIDE is not None and (name, host, port) == POOL_OVERRIDE)
         return await attempt(name, host, port)
     except Exception as exc:
+        if tried_override:
+            _override_down_until = time.time() + OVERRIDE_RETRY_COOLDOWN
+            print(f"{now()} | pinned pool {POOL_OVERRIDE[0]} unreachable ({exc}) "
+                  f"- falling back to getPool for {OVERRIDE_RETRY_COOLDOWN}s")
         errors.append(f"getPool: {exc}")
 
-    # 2nd: invalidate the cache and ask again (getPool rotates)
+    # 2nd: invalidate the cache and ask /getPool directly (bypassing POOL_OVERRIDE)
     _pool_cache["pool"] = None
     try:
-        name, host, port = await get_pool()
+        name, host, port = await get_pool(allow_override=False)
         return await attempt(name, host, port)
     except Exception as exc:
         errors.append(f"getPool retry: {exc}")
@@ -442,7 +453,10 @@ async def connect_pool():
         if name in POOL_BLOCKLIST:
             continue
         try:
-            return await attempt(name, host, port)
+            res = await attempt(name, host, port)
+            _pool_cache["pool"] = (name, host, port)
+            _pool_cache["fetched"] = time.time()
+            return res
         except Exception as exc:
             errors.append(f"{name}: {exc}")
 
