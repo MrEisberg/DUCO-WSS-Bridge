@@ -1,0 +1,58 @@
+# DUCO-WSS-Bridge
+
+Lightweight WebSocket-to-TCP mining bridge for Duino-Coin browser miners (**Web Miner** and **Mini Miner**).
+
+It terminates WebSocket connections (behind Caddy/Cloudflare) on `127.0.0.1:9000` and pipes newline-delimited DUCO-S1 protocol frames over raw TCP to a Duino-Coin mining pool, while also exposing local and public JSON status endpoints.
+
+## Features
+
+- **Transparent WebSocket ↔ TCP pipe** — one TCP pool socket per WebSocket worker, with newline framing and per-IP connection limits (`MAX_CONNECTIONS_PER_IP = 16`).
+- **Automatic pool failover** — uses `POOL_OVERRIDE` when configured; if unreachable, enters a `60s` cooldown (`OVERRIDE_RETRY_COOLDOWN`) and automatically fails over to `https://server.duinocoin.com/getPool`, then `KNOWN_POOLS`, before probing `POOL_OVERRIDE` again.
+- **Pre-pool ban check** — caches `http://server.duinocoin.com/poolsyncdata/bans.json` (30s TTL) and rejects banned usernames locally before forwarding `JOB` frames to the pool, preventing the bridge's IP from being banned.
+- **HTTP Proxy (Redis) metrics** — polls local Redis (`127.0.0.1:6379`, `db 8`: `mini_proxy:workers` and `mini_proxy:rewards`) every 10s using a zero-dependency stdlib async RESP client.
+- **Built-in HTTP status endpoints** on the same port (`9000`):
+  - `GET /status` — full internal telemetry (active sessions, per-`ChipID`/IP device breakdown, hashrates, shares, recent rejects, and Redis HTTP proxy stats).
+  - `GET /public-status` — sanitized aggregate stats (no IPs or usernames) with `Access-Control-Allow-Origin: *` and `Cache-Control: no-store`.
+
+## Requirements
+
+- Python 3.10+
+- `websockets` (`pip install websockets`)
+
+No other third-party dependencies are required (Redis and HTTP polling use Python's standard library).
+
+## Configuration
+
+Constants at the top of [duco_wss_bridge.py](duco_wss_bridge.py):
+
+| Constant | Default | Description |
+| --- | --- | --- |
+| `LISTEN_HOST` / `LISTEN_PORT` | `127.0.0.1` / `9000` | Local bind address for WebSocket + HTTP status |
+| `POOL_OVERRIDE` | `("jpx-node-1", "194.164.171.244", 32811)` | Optional pinned pool `(name, host, port)` or `None` |
+| `OVERRIDE_RETRY_COOLDOWN` | `60` | Seconds before retrying a failed `POOL_OVERRIDE` |
+| `GETPOOL_URL` | `https://server.duinocoin.com/getPool` | Official pool discovery endpoint |
+| `KNOWN_POOLS` | `{"mcjohn-node-2": ("152.53.18.76", 8080)}` | Last-resort fallback pools |
+| `POOL_BLOCKLIST` | `set()` | Pool names to skip |
+| `BANS_JSON_URL` | `http://server.duinocoin.com/poolsyncdata/bans.json` | Ban list checked before forwarding `JOB` |
+| `MAX_CONNECTIONS_PER_IP` | `16` | Max concurrent WebSocket workers per real client IP |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB` | `127.0.0.1` / `6379` / `8` | Local Redis instance for `mini_proxy` metrics |
+
+## Running
+
+```bash
+python3 -u duco_wss_bridge.py
+```
+
+On the production server (`duco`), it runs as a systemd unit:
+
+```bash
+sudo systemctl status duco-wss-bridge.service
+sudo systemctl restart duco-wss-bridge.service
+```
+
+Quick health checks:
+
+```bash
+curl -s http://127.0.0.1:9000/status | jq .
+curl -s http://127.0.0.1:9000/public-status | jq .
+```
