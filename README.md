@@ -1,6 +1,6 @@
 # DUCO-WSS-Bridge
 
-Lightweight WebSocket-to-TCP mining bridge for Duino-Coin browser miners (**Web Miner** and **Mini Miner**).
+Lightweight WebSocket-to-TCP mining bridge built for the **[Duino-Coin](https://duinocoin.com)** project ([GitHub](https://github.com/revoxhere/duino-coin)) to serve browser-based miners (**Web Miner** and **Mini Miner**).
 
 It terminates WebSocket connections (behind Caddy/Cloudflare) on `127.0.0.1:9000` and pipes newline-delimited DUCO-S1 protocol frames over raw TCP to a Duino-Coin mining pool, while also exposing local and public JSON status endpoints.
 
@@ -43,7 +43,7 @@ Constants at the top of [duco_wss_bridge.py](duco_wss_bridge.py):
 python3 -u duco_wss_bridge.py
 ```
 
-On the production server (`duco`), it runs as a systemd unit:
+Or as a systemd service:
 
 ```bash
 sudo systemctl status duco-wss-bridge.service
