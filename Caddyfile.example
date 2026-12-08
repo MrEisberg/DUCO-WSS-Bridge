@@ -1,0 +1,15 @@
+# Example Caddyfile snippet for DUCO-WSS-Bridge
+# Exposes /ws (WebSocket mining) and /public-status (sanitized JSON stats)
+# while keeping /status localhost-only on 127.0.0.1:9000.
+
+server.duinocoin.com {
+    # Browser miner WebSocket endpoint
+    handle /ws {
+        reverse_proxy 127.0.0.1:9000
+    }
+
+    # Public aggregate telemetry (no IPs or usernames)
+    handle /public-status {
+        reverse_proxy 127.0.0.1:9000
+    }
+}

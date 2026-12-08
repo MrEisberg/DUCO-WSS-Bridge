@@ -19,15 +19,30 @@ Design rules:
 
 import asyncio
 import json
+import os
 import time
 import urllib.request
 
 import websockets
 
-LISTEN_HOST = "127.0.0.1"
-LISTEN_PORT = 9000
 
-GETPOOL_URL = "https://server.duinocoin.com/getPool"
+def _parse_pool_override(default):
+    raw = os.environ.get("DUCO_POOL_OVERRIDE")
+    if raw is None:
+        return default
+    raw = raw.strip()
+    if not raw or raw.lower() in ("none", "off", "false", "0"):
+        return None
+    parts = raw.split(":")
+    if len(parts) != 3:
+        raise ValueError(f"Invalid DUCO_POOL_OVERRIDE={raw!r}; expected name:host:port or none")
+    return (parts[0].strip(), parts[1].strip(), int(parts[2].strip()))
+
+
+LISTEN_HOST = os.environ.get("DUCO_LISTEN_HOST", "127.0.0.1")
+LISTEN_PORT = int(os.environ.get("DUCO_LISTEN_PORT", "9000"))
+
+GETPOOL_URL = os.environ.get("DUCO_GETPOOL_URL", "https://server.duinocoin.com/getPool")
 POOL_CACHE_TTL = 300        # seconds
 POOL_CONNECT_TIMEOUT = 10   # seconds
 
@@ -35,7 +50,7 @@ MAX_FRAME_BYTES = 1024      # mining messages are < 200 bytes
 IDLE_TIMEOUT = 120          # seconds without traffic on the pool socket
 # Per real client IP (a single browser miner uses up to 16 worker
 # connections across tabs and reconnects).
-MAX_CONNECTIONS_PER_IP = 16
+MAX_CONNECTIONS_PER_IP = int(os.environ.get("DUCO_MAX_CONNECTIONS_PER_IP", "16"))
 
 # Pools the bridge must not route to. Currently empty: the worker's hashrate
 # inflation (fixed in v4.5) was the actual trigger for the rust-node-1 GH/s
@@ -52,16 +67,17 @@ KNOWN_POOLS = {
 
 # Optional pinned pool override: (name, host, port) or None.
 # When set, get_pool() returns this directly instead of querying /getPool.
-POOL_OVERRIDE = ("jpx-node-1", "194.164.171.244", 32811)
-OVERRIDE_RETRY_COOLDOWN = 60  # seconds before retrying a failed POOL_OVERRIDE
+# Override via env: DUCO_POOL_OVERRIDE=name:host:port (or "none" to disable).
+POOL_OVERRIDE = _parse_pool_override(("jpx-node-1", "194.164.171.244", 32811))
+OVERRIDE_RETRY_COOLDOWN = int(os.environ.get("DUCO_OVERRIDE_RETRY_COOLDOWN", "60"))
 _override_down_until = 0.0
 
-BANS_JSON_URL = "http://server.duinocoin.com/poolsyncdata/bans.json"
+BANS_JSON_URL = os.environ.get("DUCO_BANS_JSON_URL", "http://server.duinocoin.com/poolsyncdata/bans.json")
 _bans_cache = {"users": set(), "fetched": 0.0}
 
-REDIS_HOST = "127.0.0.1"
-REDIS_PORT = 6379
-REDIS_DB = 8
+REDIS_HOST = os.environ.get("DUCO_REDIS_HOST", "127.0.0.1")
+REDIS_PORT = int(os.environ.get("DUCO_REDIS_PORT", "6379"))
+REDIS_DB = int(os.environ.get("DUCO_REDIS_DB", "8"))
 MINIMINER_POLL_INTERVAL = 10  # seconds
 
 _pool_cache = {"pool": None, "fetched": 0.0}

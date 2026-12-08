@@ -9,6 +9,11 @@ Wants=network-online.target
 [Service]
 User=debian
 WorkingDirectory=/home/debian/duco-wss-bridge
+# Optional environment overrides (defaults are defined in duco_wss_bridge.py):
+# Environment=DUCO_POOL_OVERRIDE=jpx-node-1:194.164.171.244:32811
+# Environment=DUCO_POOL_OVERRIDE=none
+# Environment=DUCO_LISTEN_PORT=9000
+# Environment=DUCO_MAX_CONNECTIONS_PER_IP=16
 # -u = unbuffered stdout: without it, print() lines sit in a block buffer
 # under systemd and never reach the journal until the buffer fills
 ExecStart=/usr/bin/python3 -u /home/debian/duco-wss-bridge/duco_wss_bridge.py

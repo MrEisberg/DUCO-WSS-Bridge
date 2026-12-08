@@ -17,25 +17,25 @@ It terminates WebSocket connections (behind Caddy/Cloudflare) on `127.0.0.1:9000
 ## Requirements
 
 - Python 3.10+
-- `websockets` (`pip install websockets`)
+- `pip install -r requirements.txt` (`websockets>=12.0`)
 
 No other third-party dependencies are required (Redis and HTTP polling use Python's standard library).
 
 ## Configuration
 
-Constants at the top of [duco_wss_bridge.py](duco_wss_bridge.py):
+All key settings can be overridden via environment variables (e.g. `Environment=` in systemd) without editing [duco_wss_bridge.py](duco_wss_bridge.py):
 
-| Constant | Default | Description |
+| Env Variable | Default | Description |
 | --- | --- | --- |
-| `LISTEN_HOST` / `LISTEN_PORT` | `127.0.0.1` / `9000` | Local bind address for WebSocket + HTTP status |
-| `POOL_OVERRIDE` | `("jpx-node-1", "194.164.171.244", 32811)` | Optional pinned pool `(name, host, port)` or `None` |
-| `OVERRIDE_RETRY_COOLDOWN` | `60` | Seconds before retrying a failed `POOL_OVERRIDE` |
-| `GETPOOL_URL` | `https://server.duinocoin.com/getPool` | Official pool discovery endpoint |
-| `KNOWN_POOLS` | `{"mcjohn-node-2": ("152.53.18.76", 8080)}` | Last-resort fallback pools |
-| `POOL_BLOCKLIST` | `set()` | Pool names to skip |
-| `BANS_JSON_URL` | `http://server.duinocoin.com/poolsyncdata/bans.json` | Ban list checked before forwarding `JOB` |
-| `MAX_CONNECTIONS_PER_IP` | `16` | Max concurrent WebSocket workers per real client IP |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB` | `127.0.0.1` / `6379` / `8` | Local Redis instance for `mini_proxy` metrics |
+| `DUCO_LISTEN_HOST` / `DUCO_LISTEN_PORT` | `127.0.0.1` / `9000` | Local bind address for WebSocket + HTTP status |
+| `DUCO_POOL_OVERRIDE` | `jpx-node-1:194.164.171.244:32811` | Pinned pool `name:host:port`, or `none` to use `/getPool` |
+| `DUCO_OVERRIDE_RETRY_COOLDOWN` | `60` | Seconds before retrying a failed `POOL_OVERRIDE` |
+| `DUCO_GETPOOL_URL` | `https://server.duinocoin.com/getPool` | Official pool discovery endpoint |
+| `DUCO_BANS_JSON_URL` | `http://server.duinocoin.com/poolsyncdata/bans.json` | Ban list checked before forwarding `JOB` |
+| `DUCO_MAX_CONNECTIONS_PER_IP` | `16` | Max concurrent WebSocket workers per real client IP |
+| `DUCO_REDIS_HOST` / `DUCO_REDIS_PORT` / `DUCO_REDIS_DB` | `127.0.0.1` / `6379` / `8` | Local Redis instance for `mini_proxy` metrics |
+
+`KNOWN_POOLS` and `POOL_BLOCKLIST` can also be edited directly in [duco_wss_bridge.py](duco_wss_bridge.py).
 
 ## Running
 
@@ -59,3 +59,11 @@ Quick health checks:
 curl -s http://127.0.0.1:9000/status | jq .
 curl -s http://127.0.0.1:9000/public-status | jq .
 ```
+
+## Reverse Proxy
+
+See [Caddyfile.example](Caddyfile.example) for exposing `/ws` and `/public-status` over TLS while keeping `/status` localhost-only.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
